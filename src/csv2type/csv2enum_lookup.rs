@@ -1,3 +1,4 @@
+use core_utils::string::*;
 use proc_macro2::TokenStream;
 use syn::Ident;
 use syn::ItemEnum;
@@ -213,7 +214,8 @@ fn generate_from_str_internal_function(enum_name:&Ident, col_index: usize, csv_f
     let mut arms = vec![];
     for row in csv_file.get_data_records() {
         let name = row.get_field(col_index);
-        let variant_name = core_utils::string::remove_prefix_suffix_double_quote(name).to_uppercase();
+        let variant_name = normalize_enum_lookup_key(&remove_prefix_suffix_double_quote(name))
+                                        .to_uppercase();
         let enum_var_name = ident_from_str(&to_rust_enum_variant_name(name));
         let ident = ident_from_str(&variant_name);
         let arm = quote::quote! {
