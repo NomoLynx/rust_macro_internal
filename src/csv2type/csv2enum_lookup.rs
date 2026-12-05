@@ -177,6 +177,8 @@ fn generate_match_arms(enum_name:&Ident, variants : &Vec<Ident>, csv_file: &CSVF
     arms
 }
 
+/// Generate lookup functions for the given enum based on the CSV file and column CSV file.
+/// Each function will match on the enum variants and return a tuple of values corresponding to the specified columns.
 fn gen_lookup_functions(enum_name:&Ident, csv_file:&CSVFile, col_csv_file:&CSVFile, variants : &Vec<Ident>) -> TokenStream {
     let lookup_function_names = gen_function_name_outs(csv_file, col_csv_file);
     let mut functions = vec![];
@@ -188,7 +190,7 @@ fn gen_lookup_functions(enum_name:&Ident, csv_file:&CSVFile, col_csv_file:&CSVFi
         }
 
         let arms = generate_match_arms(enum_name, variants, csv_file, &outs);
-        let function_name = Ident::new(&lookup_name, proc_macro2::Span::call_site());
+        let function_name =ident_from_str(&lookup_name);
         let function = quote::quote! {
             pub fn #function_name(&self) -> (#(#output_types),*)  {
                 match self {
@@ -202,6 +204,32 @@ fn gen_lookup_functions(enum_name:&Ident, csv_file:&CSVFile, col_csv_file:&CSVFi
 
     quote::quote! {
         #(#functions)*
+    }
+}
+
+/// Generate the internal from_str_internal function for the given enum based on the CSV file.
+/// This function will match the first column value against the enum variants and return a Result.
+fn generate_from_str_internal_function(enum_name:&Ident, col_index: usize, csv_file: &CSVFile) -> TokenStream {
+    let mut arms = vec![];
+    for row in csv_file.get_data_records() {
+        let name = row.get_field(col_index);
+        let variant_name = core_utils::string::remove_prefix_suffix_double_quote(name).to_uppercase();
+        let enum_var_name = ident_from_str(&to_rust_enum_variant_name(name));
+        let ident = ident_from_str(&variant_name);
+        let arm = quote::quote! {
+            stringify!(#ident) => Ok(Self::#enum_var_name),
+        };
+        arms.push(arm);
+    }
+
+    quote::quote! {
+        fn from_str_internal(s: &str) -> Result<Self, String> {
+            let s_name = s.to_string().to_uppercase();
+            match s_name.as_str() {
+                #(#arms)*
+                _ => Err(format!("Invalid value for {}: {}", stringify!(#enum_name), s_name)),
+            }
+        }
     }
 }
 
@@ -252,11 +280,14 @@ pub fn expand(args : InitArgs3_2LitStr, mut s :ItemEnum ) -> TokenStream {
             let type_name = &s.ident;
             let lookup_functions = gen_lookup_functions(type_name, &csv_file, &col_csv_file, &variants);
 
+            let from_str_internal = generate_from_str_internal_function(type_name, col_index, &csv_file);
             quote::quote! {
                 #s
 
                 impl #type_name {
                     #lookup_functions
+
+                    #from_str_internal
                 }
             }.into()
         }
