@@ -156,14 +156,11 @@ pub fn wrap_type_in_option(ty: &Type) -> Type {
 
 /// create type ref from type, for example, for type T, it will create &T
 pub fn create_type_ref(ty: &Type) -> Type {
-    let ref_inner = Type::Reference(TypeReference {
-        and_token: Default::default(),
-        lifetime: None,
-        mutability: None,
-        elem: Box::new(ty.clone()),
-    });
+    // Syn 3 adds an `attrs` field, so a struct literal can't compile on both Syn 2 and 3.
+    let mut ref_inner: TypeReference = syn::parse_quote!(&());
+    ref_inner.elem = Box::new(ty.clone());
 
-    ref_inner
+    Type::Reference(ref_inner)
 }
 
 pub fn option_t_to_option_ref_t(ty: &Type) -> Option<Type> {
@@ -212,7 +209,7 @@ pub fn option_t_to_option_ref_t(ty: &Type) -> Option<Type> {
 /// Check if a type is a primitive scalar type (e.g., i32, f64, bool, char).
 pub fn is_primitive_scalar(ty: &Type) -> bool {
     match ty {
-        Type::Path(TypePath { qself: None, path }) => {
+        Type::Path(TypePath { qself: None, path, .. }) => {
             if path.segments.len() != 1 {
                 return false;
             }
@@ -352,10 +349,10 @@ pub fn create_tuple_type(types: Vec<&Type>) -> Result<Type, TokenStream> {
         elems.push(ty.clone());
     }
 
-    Ok(Type::Tuple(TypeTuple {
-        paren_token: Default::default(),
-        elems,
-    }))
+    let mut tuple: TypeTuple = syn::parse_quote!(());
+    tuple.elems = elems;
+
+    Ok(Type::Tuple(tuple))
 }
 
 pub fn create_setters(fields:&Vec<(Ident, Type)>) -> proc_macro2::TokenStream {
