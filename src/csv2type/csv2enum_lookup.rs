@@ -47,14 +47,14 @@ fn generate_match_arms(enum_name:&Ident, variants : &Vec<Ident>, csv_file: &CSVF
             
             match infer_type { 
                 InferredType::Bool => {
-                    if cell_value.to_lowercase().trim() == "true" || cell_value.to_lowercase().trim() == "1" {
+                    if parse_bool(&cell_value) == Some(true) {
                         if option {
                             output_exprs.push(quote::quote! { Some(true) });
                         }
                         else {
                             output_exprs.push(quote::quote! { true });
                         }
-                    } else if cell_value.to_lowercase().trim() == "false" || cell_value.to_lowercase().trim() == "0" {
+                    } else if parse_bool(&cell_value) == Some(false) {
                         if option {
                             output_exprs.push(quote::quote! { Some(false) });
                         }
