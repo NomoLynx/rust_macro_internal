@@ -88,7 +88,7 @@ fn create_output_value_expr(struct_name: &str, field_names: &Vec<String>) -> Tok
 }
 
 /// generate lookup functions based on the column csv file, for example, if the column csv file has a row like "lookup_name_age,in,in,out", then it will generate a function like this:
-/// ```
+/// ```ignore
 /// impl StructName {
 ///    pub fn lookup_name_age(data:&Vec<Self>, name, age) -> Vec<score>
 /// ```
