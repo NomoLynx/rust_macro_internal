@@ -58,6 +58,35 @@ pub fn create_doc_comment(comment: &str) -> Attribute {
     }
 }
 
+/// `include_bytes!` for every string-literal argument that names an input file, so Cargo
+/// rebuilds the consuming crate when the file changes.
+pub fn track_input_files(args: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+    let mut files: Vec<String> = args
+        .into_iter()
+        .filter_map(|token| match token {
+            proc_macro2::TokenTree::Literal(literal) => syn::parse_str::<LitStr>(&literal.to_string()).ok(),
+            _ => None,
+        })
+        .flat_map(|literal| input_files(&literal.value()))
+        .collect();
+    files.sort();
+    files.dedup();
+    quote! { #( const _: &[u8] = include_bytes!(#files); )* }
+}
+
+/// Existing files a path argument can name: relative to `CARGO_MANIFEST_DIR` (with the
+/// fallback `get_file_pathbuf` uses) or to the compiler's working directory, which the state,
+/// flow and sequence macros use.
+fn input_files(value: &str) -> Vec<String> {
+    let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let current_dir = std::env::current_dir().unwrap_or_default();
+    [manifest_dir.join(value), manifest_dir.join("riscv_asm_lib").join(value), current_dir.join(value)]
+        .into_iter()
+        .filter(|path| path.is_file())
+        .map(|path| path.display().to_string())
+        .collect()
+}
+
 pub fn to_error(s: &str) -> TokenStream {
     syn::Error::new(Span::call_site(), s)
         .to_compile_error()

@@ -35,11 +35,7 @@
         }
     }
 
-    /// Convert the internal bit vector to a little-endian byte array
+    /// The packed bytes, least significant first.
     pub fn to_le_bytes(&self) -> Vec<u8> {
-        self.data
-            .iter()
-            .rev()              // reverse byte order
-            .cloned()
-            .collect()
+        self.data.clone()
     }
