@@ -1,0 +1,6 @@
+mnemonic,variant
+add,ADD
+sext.w,ADDIW
+addiw,ADDIW
+sub,SUB
+add,ADD

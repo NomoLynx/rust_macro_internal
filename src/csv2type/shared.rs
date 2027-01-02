@@ -117,7 +117,8 @@ fn col_has_duplication(csv_file: &CSVFile) -> bool {
 fn get_to_typed_vec(struct_name: &Ident, file_name: &str, get_fields: &Vec<TokenStream>) -> TokenStream {
     quote! {
         pub fn to_typed_vec() -> Vec<Self> {
-            let csv_file = parser_lib::csv::parse_csv_file(#file_name)
+            // Embedded at compile time, so the binary does not need the source file.
+            let csv_file = parser_lib::csv::parse_csv(include_str!(#file_name))
                 .expect("Failed to parse CSV file");
 
             let mut result = vec![];
@@ -142,7 +143,7 @@ fn get_to_hash_typed_vec(struct_name: &Ident, file_name: &str, get_fields: &Vec<
 
     quote! {
         pub fn to_indexed_typed_vec() -> IndexedStore<Self, #key_type, fn(&#struct_name) -> #key_type> {
-            let csv_file = parser_lib::csv::parse_csv_file(#file_name)
+            let csv_file = parser_lib::csv::parse_csv(include_str!(#file_name))
                 .expect("Failed to parse CSV file");
 
             let mut result = IndexedStore::new((|n:&#struct_name| n.#key_fn().clone()) as fn(&#struct_name) -> #key_type);

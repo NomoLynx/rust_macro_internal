@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use parser_lib::csv::*;
 use proc_macro2::TokenStream;
@@ -9,16 +9,18 @@ use crate::init_args::*;
 use crate::utils::*;
 use quote::quote;
 
-fn equalize(a: &mut Vec<String>, b: &mut Vec<String>) {
-    let max = a.len().max(b.len());
-
-    a.resize_with(max, String::new);
-    b.resize_with(max, String::new);
-}
-
-fn unique_in_place<'a>(v: &mut Vec<&'a str>) {
-    let mut seen = HashSet::new();
-    v.retain(|s| seen.insert(*s));
+/// Pair each key with its value. Identical rows collapse; a key with two values is an error.
+fn unique_pairs<'a>(keys: &[&'a str], values: &[&'a str]) -> Result<Vec<(&'a str, &'a str)>, String> {
+    let mut seen = HashMap::new();
+    let mut pairs = Vec::new();
+    for (&key, &value) in keys.iter().zip(values) {
+        match seen.insert(key, value) {
+            None => pairs.push((key, value)),
+            Some(previous) if previous == value => {}
+            Some(previous) => return Err(format!("key '{key}' maps to both '{previous}' and '{value}'")),
+        }
+    }
+    Ok(pairs)
 }
 
 fn create_map_inserter(keys: &Vec<&str>, values: &Vec<&str>, key_converter_function:&str, value_converter_function:&str) -> TokenStream {
@@ -64,14 +66,16 @@ pub fn expand(args : InitArgs3) -> TokenStream {
             let value_col = csv_file.get_column_by_name(&value_col_name);
 
             match (key_col, value_col) {
-                (Some(mut keys), Some(mut values)) => {
-                    unique_in_place(&mut keys);
-                    unique_in_place(&mut values);
-                    equalize(&mut keys.iter_mut().map(|s| s.to_string()).collect(), &mut values.iter_mut().map(|s| s.to_string()).collect());
-                    let keys_str: Vec<&str> = keys.iter().map(|s| *s).collect();
-                    let values_str: Vec<&str> = values.iter().map(|s| *s).collect();
-                    let key_type = infer_column(keys_str);
-                    let value_type = infer_column(values_str);
+                (Some(keys), Some(values)) => {
+                    let pairs = match unique_pairs(&keys, &values) {
+                        Ok(pairs) => pairs,
+                        Err(error) => {
+                            return to_error(&format!("{error} in CSV file '{}'", path.display())).into();
+                        }
+                    };
+                    let (keys, values): (Vec<&str>, Vec<&str>) = pairs.into_iter().unzip();
+                    let key_type = infer_column(keys.clone());
+                    let value_type = infer_column(values.clone());
 
                     let key_converter_func = match convert_function(&key_type.0) {
                         Some(f) => f,
@@ -125,5 +129,18 @@ pub fn expand(args : InitArgs3) -> TokenStream {
             
             to_error(&err_msg).into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unique_pairs;
+
+    #[test]
+    fn unique_pairs_collapses_identical_rows_and_rejects_conflicts() {
+        let pairs = unique_pairs(&["add", "add", "sext.w"], &["ADD", "ADD", "ADDIW"]).unwrap();
+        assert_eq!(pairs, [("add", "ADD"), ("sext.w", "ADDIW")]);
+        let error = unique_pairs(&["add", "add"], &["ADD", "SUB"]).unwrap_err();
+        assert!(error.contains("'add'"), "{error}");
     }
 }

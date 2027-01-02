@@ -70,7 +70,9 @@ pub fn expand(attr: TokenStream, input: TokenStream) -> TokenStream {
                 let f = quote! {
                     #[doc= concat!("Set bits for field: ", stringify!(#name))]
                     pub fn #function_name(&mut self, value: u64) {
-                        self.set_bit_range_value(#offset, #offset + #size, value);
+                        debug_assert!(value.checked_shr(#size as u32).unwrap_or(0) == 0,
+                            "{value:#x} does not fit the {}-bit field {}", #size, #name);
+                        self.set_bit_range_value(#offset, #offset + #size - 1, value);
                     }
                 };
                 functions.push(f);
